@@ -128,6 +128,11 @@ java {
 }
 
 jar {
+	manifest {
+		// Required when this jar is embedded by other mods through NeoForge's Jar-in-Jar, which refuses
+		// file dependencies without an explicit module name.
+		attributes("Automatic-Module-Name": "eu.pb4.placeholders")
+	}
 	from("LICENSE") {
 		rename { "${it}_${base.archivesName.get()}"}
 	}

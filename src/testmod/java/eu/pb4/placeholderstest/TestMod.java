@@ -11,26 +11,31 @@ import eu.pb4.placeholders.api.node.LiteralNode;
 import eu.pb4.placeholders.api.node.TextNode;
 import eu.pb4.placeholders.api.parsers.*;
 import it.unimi.dsi.fastutil.Pair;
-import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.minecraft.command.argument.TextArgumentType;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.text.Texts;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.minecraft.commands.arguments.ComponentArgument;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
 
 import java.util.List;
 import java.util.Map;
 
-import static net.minecraft.server.command.CommandManager.literal;
-import static net.minecraft.server.command.CommandManager.argument;
+import static net.minecraft.commands.Commands.literal;
+import static net.minecraft.commands.Commands.argument;
 
 
-public class TestMod implements ModInitializer {
+@SuppressWarnings("removal")
+@Mod("testmod")
+public class TestMod {
 
-    private static int perf(CommandContext<ServerCommandSource> context) {
+    private static int perf(CommandContext<CommandSourceStack> context) {
         var input = context.getArgument("text", String.class);
-        ServerPlayerEntity player = context.getSource().getPlayer();
+        ServerPlayer player = context.getSource().getPlayer();
         int iter = 1024 * 20;
         // old = NodeParser.merge(TextParserV1.DEFAULT, MarkdownLiteParserV1.ALL, LegacyFormattingParser.ALL)
 
@@ -41,12 +46,12 @@ public class TestMod implements ModInitializer {
                 Pair.of(NodeParser.merge(TagParser.SIMPLIFIED_TEXT_FORMAT, TagLikeParser.of(TagLikeParser.PLACEHOLDER,
                         TagLikeParser.Provider.placeholder(PlaceholderContext.KEY, Placeholders.DEFAULT_PLACEHOLDER_GETTER))), NodeParser.NOOP)
         )) {
-            player.sendMessage(Text.literal("Parser: " + pair), false);
+            player.displayClientMessage(Component.literal("Parser: " + pair), false);
             long placeholderTimeTotal = 0;
             long contextTimeTotal = 0;
             long tagTimeTotal = 0;
             long textTimeTotal = 0;
-            Text output = null;
+            Component output = null;
 
             var parser = pair.left();
             var placeholder = pair.right();
@@ -66,15 +71,15 @@ public class TestMod implements ModInitializer {
                     contextTimeTotal += System.nanoTime() - time;
                     time = System.nanoTime();
 
-                    Text text = placeholders.toText(ctx, true);
+                    Component text = placeholders.toText(ctx, true);
                     textTimeTotal += System.nanoTime() - time;
                     output = text;
                 }
                 long total = tagTimeTotal + placeholderTimeTotal + textTimeTotal + contextTimeTotal;
 
-                //player.sendMessage(Text.literal(Text.Serialization.toJsonString(output)), false);
-                player.sendMessage(Texts.parse(context.getSource(), output, context.getSource().getEntity(), 0), false);
-                player.sendMessage(Text.literal(
+                //player.displayClientMessage(Component.literal(Component.Serializer.toJson(output)), false);
+                player.displayClientMessage(ComponentUtils.updateForEntity(context.getSource(), output, context.getSource().getEntity(), 0), false);
+                player.displayClientMessage(Component.literal(
                         "<FULL> Tag: " + ((tagTimeTotal / 1000) / 1000d) + " ms | " +
                                 "Context: " + ((contextTimeTotal / 1000) / 1000d) + " ms | " +
                                 "Placeholder: " + ((placeholderTimeTotal / 1000) / 1000d) + " ms | " +
@@ -82,7 +87,7 @@ public class TestMod implements ModInitializer {
                                 "All: " + ((total / 1000) / 1000d) + " ms"
                 ), false);
 
-                player.sendMessage(Text.literal(
+                player.displayClientMessage(Component.literal(
                         "<SINGLE> Tag: " + ((tagTimeTotal / iter / 1000) / 1000d) + " ms | " +
                                 "Context: " + ((contextTimeTotal / iter / 1000) / 1000d) + " ms | " +
                                 "Placeholder: " + ((placeholderTimeTotal / iter / 1000) / 1000d) + " ms | " +
@@ -96,71 +101,71 @@ public class TestMod implements ModInitializer {
         return 0;
     }
 
-    private static int argTest(CommandContext<ServerCommandSource> context) {
-        context.getSource().sendMessage(Text.literal(
+    private static int argTest(CommandContext<CommandSourceStack> context) {
+        context.getSource().sendSystemMessage(Component.literal(
                 StringArgs.full(context.getArgument("arg", String.class), ' ', ':').toString()));
         return 0;
     }
 
-    private static int test(CommandContext<ServerCommandSource> context) {
+    private static int test(CommandContext<CommandSourceStack> context) {
         try {
-            ServerPlayerEntity player = context.getSource().getPlayer();
-            player.sendMessage(Placeholders.parseText(context.getArgument("text", Text.class), PlaceholderContext.of(player)), false);
+            ServerPlayer player = context.getSource().getPlayer();
+            player.displayClientMessage(Placeholders.parseText(context.getArgument("text", Component.class), PlaceholderContext.of(player)), false);
         } catch (Exception e) {
             e.printStackTrace();
         }
         return 0;
     }
 
-    private static int test2(CommandContext<ServerCommandSource> context) {
+    private static int test2(CommandContext<CommandSourceStack> context) {
         try {
-            ServerPlayerEntity player = context.getSource().getPlayer();
-            Text text = TextParserUtils.formatText(context.getArgument("text", String.class));
-            player.sendMessage(Text.literal(Text.Serialization.toJsonString(text, context.getSource().getRegistryManager())), false);
-            player.sendMessage(text, false);
+            ServerPlayer player = context.getSource().getPlayer();
+            Component text = TextParserUtils.formatText(context.getArgument("text", String.class));
+            player.displayClientMessage(Component.literal(Component.Serializer.toJson(text, context.getSource().registryAccess())), false);
+            player.displayClientMessage(text, false);
         } catch (Exception e) {
             e.printStackTrace();
         }
         return 0;
     }
 
-    private static int test2oldnew(CommandContext<ServerCommandSource> context) {
+    private static int test2oldnew(CommandContext<CommandSourceStack> context) {
         try {
-            ServerPlayerEntity player = context.getSource().getPlayer();
+            ServerPlayer player = context.getSource().getPlayer();
             var form = context.getArgument("text", String.class);
-            Text text = TextParserV1.DEFAULT.parseNode(form).toText();
-            Text text2 = TagParser.SIMPLIFIED_TEXT_FORMAT.parseNode(form).toText();
-            player.sendMessage(Text.literal("v1"), false);
-            player.sendMessage(text, false);
-            player.sendMessage(Text.literal("v2"), false);
-            player.sendMessage(text2, false);
+            Component text = TextParserV1.DEFAULT.parseNode(form).toText();
+            Component text2 = TagParser.SIMPLIFIED_TEXT_FORMAT.parseNode(form).toText();
+            player.displayClientMessage(Component.literal("v1"), false);
+            player.displayClientMessage(text, false);
+            player.displayClientMessage(Component.literal("v2"), false);
+            player.displayClientMessage(text2, false);
         } catch (Exception e) {
             e.printStackTrace();
         }
         return 0;
     }
 
-    private static int test2oldnewjson(CommandContext<ServerCommandSource> context) {
+    private static int test2oldnewjson(CommandContext<CommandSourceStack> context) {
         try {
-            ServerPlayerEntity player = context.getSource().getPlayer();
+            ServerPlayer player = context.getSource().getPlayer();
             var form = context.getArgument("text", String.class);
-            Text text = TextParserV1.DEFAULT.parseNode(form).toText();
-            Text text2 = TagParser.SIMPLIFIED_TEXT_FORMAT.parseNode(form).toText();
-            player.sendMessage(Text.literal("v1"), false);
-            player.sendMessage(Text.literal(Text.Serialization.toJsonString(text, context.getSource().getRegistryManager())), false);
-            player.sendMessage(text, false);
-            player.sendMessage(Text.literal("v2"), false);
-            player.sendMessage(Text.literal(Text.Serialization.toJsonString(text2, context.getSource().getRegistryManager())), false);
-            player.sendMessage(text2, false);
+            Component text = TextParserV1.DEFAULT.parseNode(form).toText();
+            Component text2 = TagParser.SIMPLIFIED_TEXT_FORMAT.parseNode(form).toText();
+            player.displayClientMessage(Component.literal("v1"), false);
+            player.displayClientMessage(Component.literal(Component.Serializer.toJson(text, context.getSource().registryAccess())), false);
+            player.displayClientMessage(text, false);
+            player.displayClientMessage(Component.literal("v2"), false);
+            player.displayClientMessage(Component.literal(Component.Serializer.toJson(text2, context.getSource().registryAccess())), false);
+            player.displayClientMessage(text2, false);
         } catch (Exception e) {
             e.printStackTrace();
         }
         return 0;
     }
 
-    private static int test3(CommandContext<ServerCommandSource> context) {
+    private static int test3(CommandContext<CommandSourceStack> context) {
         try {
-            ServerPlayerEntity player = context.getSource().getPlayer();
+            ServerPlayer player = context.getSource().getPlayer();
             var time = System.nanoTime();
             var tags = TextNode.asSingle(
                     LegacyFormattingParser.ALL.parseNodes(
@@ -180,12 +185,12 @@ public class TestMod implements ModInitializer {
             var placeholderTime = System.nanoTime() - time;
             time = System.nanoTime();
 
-            Text text = placeholders.toText(ParserContext.of(PlaceholderContext.KEY, PlaceholderContext.of(player)), true);
+            Component text = placeholders.toText(ParserContext.of(PlaceholderContext.KEY, PlaceholderContext.of(player)), true);
             var textTime = System.nanoTime() - time;
 
-            player.sendMessage(Text.literal(Text.Serialization.toJsonString(text, context.getSource().getRegistryManager())), false);
-            player.sendMessage(Texts.parse(context.getSource(), text, context.getSource().getEntity(), 0), false);
-            player.sendMessage(Text.literal(
+            player.displayClientMessage(Component.literal(Component.Serializer.toJson(text, context.getSource().registryAccess())), false);
+            player.displayClientMessage(ComponentUtils.updateForEntity(context.getSource(), text, context.getSource().getEntity(), 0), false);
+            player.displayClientMessage(Component.literal(
                       "Tag: " + ((tagTime / 1000) / 1000d) + " ms | " +
                             "Placeholder: " + ((placeholderTime / 1000) / 1000d) + " ms | " +
                             "Text: " + ((textTime / 1000) / 1000d) + " ms | " +
@@ -197,98 +202,99 @@ public class TestMod implements ModInitializer {
         return 0;
     }
 
-    private static int test4Text(CommandContext<ServerCommandSource> context) {
+    private static int test4Text(CommandContext<CommandSourceStack> context) {
         try {
-            ServerPlayerEntity player = context.getSource().getPlayer();
-            Text text = Placeholders.parseText(
+            ServerPlayer player = context.getSource().getPlayer();
+            Component text = Placeholders.parseText(
                     Placeholders.parseText(TextParserUtils.formatText(context.getArgument("text", String.class)), PlaceholderContext.of(player)),
                     Placeholders.PREDEFINED_PLACEHOLDER_PATTERN,
                     Map.of("player", player.getName())
             );
-            player.sendMessage(Text.literal(Text.Serialization.toJsonString(text, context.getSource().getRegistryManager())), false);
-            player.sendMessage(text, false);
+            player.displayClientMessage(Component.literal(Component.Serializer.toJson(text, context.getSource().registryAccess())), false);
+            player.displayClientMessage(text, false);
         } catch (Exception e) {
             e.printStackTrace();
         }
         return 0;
     }
 
-    private static int test4nodes(CommandContext<ServerCommandSource> context) {
+    private static int test4nodes(CommandContext<CommandSourceStack> context) {
         try {
-            ServerPlayerEntity player = context.getSource().getPlayer();
-            Text text = Placeholders.parseNodes(
+            ServerPlayer player = context.getSource().getPlayer();
+            Component text = Placeholders.parseNodes(
                     Placeholders.parseNodes(TextParserUtils.formatNodes(context.getArgument("text", String.class))),
                     Placeholders.PREDEFINED_PLACEHOLDER_PATTERN,
                     Map.of("player", player.getName())
             ).toText(ParserContext.of(PlaceholderContext.KEY, PlaceholderContext.of(player)), true);
-            player.sendMessage(Text.literal(Text.Serialization.toJsonString(text, context.getSource().getRegistryManager())), false);
-            player.sendMessage(text, false);
+            player.displayClientMessage(Component.literal(Component.Serializer.toJson(text, context.getSource().registryAccess())), false);
+            player.displayClientMessage(text, false);
         } catch (Exception e) {
             e.printStackTrace();
         }
         return 0;
     }
 
-    private static int test5(CommandContext<ServerCommandSource> context) {
+    private static int test5(CommandContext<CommandSourceStack> context) {
         try {
-            ServerPlayerEntity player = context.getSource().getPlayer();
+            ServerPlayer player = context.getSource().getPlayer();
             var form = context.getArgument("text", String.class);
 
-            Text text2 = NodeParser.builder()
+            Component text2 = NodeParser.builder()
                     .globalPlaceholders()
                     .simplifiedTextFormat()
                     .build()
                     .parseText(form, PlaceholderContext.of(player).asParserContext());
-            player.sendMessage(Text.literal(Text.Serialization.toJsonString(text2, context.getSource().getRegistryManager())), false);
-            player.sendMessage(text2, false);
+            player.displayClientMessage(Component.literal(Component.Serializer.toJson(text2, context.getSource().registryAccess())), false);
+            player.displayClientMessage(text2, false);
         } catch (Exception e) {
             e.printStackTrace();
         }
         return 0;
     }
 
-    private static int test6x(CommandContext<ServerCommandSource> context) {
+    private static int test6x(CommandContext<CommandSourceStack> context) {
         try {
-            ServerPlayerEntity player = context.getSource().getPlayer();
+            ServerPlayer player = context.getSource().getPlayer();
             var form = context.getArgument("text", String.class);
-            player.sendMessage(Text.literal("------------------------------"), false);
-            player.sendMessage(Text.literal("Input.   | " + form), false);
-            player.sendMessage(Text.literal("STF-V1 | ").append(TextParserV1.DEFAULT.parseText(form, ParserContext.of())), false);
-            player.sendMessage(Text.literal("STF-V2 | ").append(TagParser.SIMPLIFIED_TEXT_FORMAT.parseText(form, ParserContext.of())), false);
-            player.sendMessage(Text.literal("STF+QT | ").append(TagParser.QUICK_TEXT_WITH_STF.parseText(form, ParserContext.of())), false);
-            player.sendMessage(Text.literal("QT       | ").append(TagParser.QUICK_TEXT.parseText(form, ParserContext.of())), false);
+            player.displayClientMessage(Component.literal("------------------------------"), false);
+            player.displayClientMessage(Component.literal("Input.   | " + form), false);
+            player.displayClientMessage(Component.literal("STF-V1 | ").append(TextParserV1.DEFAULT.parseText(form, ParserContext.of())), false);
+            player.displayClientMessage(Component.literal("STF-V2 | ").append(TagParser.SIMPLIFIED_TEXT_FORMAT.parseText(form, ParserContext.of())), false);
+            player.displayClientMessage(Component.literal("STF+QT | ").append(TagParser.QUICK_TEXT_WITH_STF.parseText(form, ParserContext.of())), false);
+            player.displayClientMessage(Component.literal("QT       | ").append(TagParser.QUICK_TEXT.parseText(form, ParserContext.of())), false);
         } catch (Throwable e) {
             e.printStackTrace();
         }
         return 0;
     }
 
-    private static int test7(CommandContext<ServerCommandSource> context) {
+    private static int test7(CommandContext<CommandSourceStack> context) {
         try {
-            ServerPlayerEntity player = context.getSource().getPlayer();
+            ServerPlayer player = context.getSource().getPlayer();
 
-            var text = Placeholders.parseText(Text.translatable("death.attack.outOfWorld", player.getDisplayName()), PlaceholderContext.of(player));
-            player.sendMessage(text);
+            var text = Placeholders.parseText(Component.translatable("death.attack.outOfWorld", player.getDisplayName()), PlaceholderContext.of(player));
+            player.sendSystemMessage(text);
         } catch (Exception e) {
             e.printStackTrace();
         }
         return 0;
     }
 
-    private static int test8(CommandContext<ServerCommandSource> context) {
+    private static int test8(CommandContext<CommandSourceStack> context) {
         try {
             var parser = NodeParser.builder().quickText().globalPlaceholders().build();
-            context.getSource().sendMessage(parser.parseText(StringArgumentType.getString(context, "text"), PlaceholderContext.of(context.getSource()).asParserContext()));
+            context.getSource().sendSystemMessage(parser.parseText(StringArgumentType.getString(context, "text"), PlaceholderContext.of(context.getSource()).asParserContext()));
         } catch (Exception e) {
             e.printStackTrace();
         }
         return 0;
     }
 
-    public void onInitialize() {
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, dedicated) -> {
+    public TestMod(IEventBus modEventBus, ModContainer modContainer) {
+        NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, registerCommandsEvent -> {
+            var dispatcher = registerCommandsEvent.getDispatcher();
             dispatcher.register(
-                    literal("test").then(argument("text", TextArgumentType.text(registryAccess)).executes(TestMod::test))
+                    literal("test").then(argument("text", ComponentArgument.textComponent(registerCommandsEvent.getBuildContext())).executes(TestMod::test))
             );
             dispatcher.register(
                     literal("argtest").then(argument("arg", StringArgumentType.greedyString()).executes(TestMod::argTest))
